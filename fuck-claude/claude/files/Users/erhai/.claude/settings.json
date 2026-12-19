@@ -1,0 +1,11 @@
+{
+  "env": {
+    "HTTP_PROXY": "http://127.0.0.1:7981",
+    "HTTPS_PROXY": "http://127.0.0.1:7981",
+    "ALL_PROXY": "http://127.0.0.1:7981",
+    "NO_PROXY": "localhost,127.0.0.1,::1",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "theme": "auto"
+}

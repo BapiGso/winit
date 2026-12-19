@@ -1,0 +1,14 @@
+# Homebrew packages for the macOS reinstall.
+# No automatic Homebrew update job is configured.
+
+brew "displayplacer"
+brew "gh"
+brew "go"
+brew "python@3.13"
+brew "xray"
+
+cask "claude-code"
+cask "codex"
+cask "google-chrome"
+cask "magpie"
+cask "winc"

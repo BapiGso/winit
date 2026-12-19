@@ -1,0 +1,6 @@
+# >>> masir command line >>>
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$PATH:$HOME/.local/bin" ;;
+esac
+# <<< masir command line <<<

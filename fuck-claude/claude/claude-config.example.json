@@ -1,0 +1,124 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "dns": {
+    "queryStrategy": "UseIPv4",
+    "servers": [
+      {
+        "address": "https://1.1.1.1/dns-query"
+      },
+      {
+        "address": "1.1.1.1",
+        "domains": [
+          "full:YOUR_SERVER_DOMAIN"
+        ],
+        "finalQuery": true,
+        "skipFallback": true,
+        "tag": "dns-bootstrap"
+      },
+      {
+        "address": "1.0.0.1",
+        "domains": [
+          "full:YOUR_SERVER_DOMAIN"
+        ],
+        "finalQuery": true,
+        "skipFallback": true,
+        "tag": "dns-bootstrap"
+      }
+    ],
+    "tag": "masir-dns"
+  },
+  "inbounds": [
+    {
+      "tag": "claude-proxy",
+      "listen": "127.0.0.1",
+      "port": 7981,
+      "protocol": "mixed",
+      "settings": {
+        "auth": "noauth",
+        "udp": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "address": "YOUR_SERVER_ADDRESS",
+        "encryption": "none",
+        "id": "YOUR_UUID",
+        "port": 443
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "xhttpSettings": {
+          "path": "/YOUR_XHTTP_PATH",
+          "mode": "auto"
+        },
+        "tlsSettings": {
+          "serverName": "YOUR_SERVER_NAME"
+        }
+      },
+      "tag": "proxy"
+    },
+    {
+      "protocol": "freedom",
+      "tag": "direct"
+    },
+    {
+      "protocol": "blackhole",
+      "tag": "block"
+    },
+    {
+      "protocol": "dns",
+      "settings": {
+        "rules": [
+          {
+            "action": "hijack",
+            "qType": "1,28"
+          },
+          {
+            "action": "direct"
+          }
+        ]
+      },
+      "tag": "dns-out"
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "dns-bootstrap"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "port": 53,
+        "outboundTag": "dns-out"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "1.1.1.1"
+        ],
+        "port": 443,
+        "outboundTag": "proxy"
+      },
+      {
+        "type": "field",
+        "inboundTag": [
+          "claude-proxy"
+        ],
+        "network": "tcp,udp",
+        "outboundTag": "proxy"
+      }
+    ]
+  }
+}

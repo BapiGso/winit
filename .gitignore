@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+.env
+macos/local/
+macos/.cache/
+fuck-claude/claude/claude-config.json

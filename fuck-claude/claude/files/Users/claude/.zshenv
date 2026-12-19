@@ -1,0 +1,7 @@
+export PATH="/Users/claude/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HTTP_PROXY="http://127.0.0.1:7981"
+export HTTPS_PROXY="http://127.0.0.1:7981"
+export ALL_PROXY="http://127.0.0.1:7981"
+export NO_PROXY="localhost,127.0.0.1,::1"
+export DISABLE_AUTOUPDATER="1"
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+if [ -n "${CLAUDE_BIN:-}" ] && [ -x "$CLAUDE_BIN" ]; then
+  BIN="$CLAUDE_BIN"
+else
+  BIN="$(/bin/ls -dt /opt/homebrew/Caskroom/claude-code/*/claude 2>/dev/null | /usr/bin/head -n 1 || true)"
+fi
+
+if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+  echo "Claude Code binary not found under /opt/homebrew/Caskroom" >&2
+  exit 127
+fi
+
+SESSION_UID="$(/usr/bin/stat -f '%u' /dev/console 2>/dev/null || true)"
+case "$SESSION_UID" in
+  ''|0|*[!0-9]*)
+    echo "claude-isolated: console GUI user not found" >&2
+    exit 1
+    ;;
+esac
+
+TERM_VALUE="${TERM:-xterm-256color}"
+BROWSER_BIN="${CLAUDE_BROWSER:-/usr/bin/open}"
+
+exec /usr/bin/sudo /bin/launchctl asuser "$SESSION_UID" \
+  /usr/bin/env \
+  HOME=/Users/erhai \
+  USER=erhai \
+  LOGNAME=erhai \
+  SHELL=/bin/zsh \
+  PATH=/Users/erhai/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  TERM="$TERM_VALUE" \
+  HTTP_PROXY=http://127.0.0.1:7981 \
+  HTTPS_PROXY=http://127.0.0.1:7981 \
+  ALL_PROXY=http://127.0.0.1:7981 \
+  NO_PROXY=localhost,127.0.0.1,::1 \
+  BROWSER="$BROWSER_BIN" \
+  DISABLE_AUTOUPDATER=1 \
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  /usr/local/bin/claude-run-erhai "$BIN" "$@"

@@ -1,0 +1,37 @@
+# >>> claude-block >>>
+127.0.0.1 claude.ai
+127.0.0.1 www.claude.ai
+127.0.0.1 api.claude.ai
+127.0.0.1 a-api.claude.ai
+127.0.0.1 cdn.claude.ai
+127.0.0.1 a-cdn.claude.ai
+127.0.0.1 assets.claude.ai
+127.0.0.1 claude.com
+127.0.0.1 www.claude.com
+127.0.0.1 api.claude.com
+127.0.0.1 docs.claude.com
+127.0.0.1 support.claude.com
+127.0.0.1 platform.claude.com
+127.0.0.1 code.claude.com
+127.0.0.1 status.claude.com
+127.0.0.1 claudeusercontent.com
+127.0.0.1 www.claudeusercontent.com
+127.0.0.1 claude.gg
+127.0.0.1 clau.de
+127.0.0.1 anthropic.com
+127.0.0.1 www.anthropic.com
+127.0.0.1 api.anthropic.com
+127.0.0.1 console.anthropic.com
+127.0.0.1 docs.anthropic.com
+127.0.0.1 support.anthropic.com
+127.0.0.1 status.anthropic.com
+127.0.0.1 trust.anthropic.com
+127.0.0.1 privacy.anthropic.com
+127.0.0.1 security.anthropic.com
+127.0.0.1 careers.anthropic.com
+127.0.0.1 news.anthropic.com
+127.0.0.1 alignment.anthropic.com
+127.0.0.1 cdn.anthropic.com
+127.0.0.1 assets.anthropic.com
+127.0.0.1 statsig.anthropic.com
+# <<< claude-block <<<
