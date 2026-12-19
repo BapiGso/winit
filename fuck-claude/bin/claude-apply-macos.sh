@@ -132,7 +132,7 @@ if id claude >/dev/null 2>&1; then
     "$SRC/Users/erhai/.claude/settings.json" \
     /Users/claude/.claude/settings.json
 else
-  echo "warning: user claude does not exist; skipped /Users/claude files" >&2
+  echo "info: legacy user claude not present; skipped /Users/claude files"
 fi
 
 if id erhai >/dev/null 2>&1; then

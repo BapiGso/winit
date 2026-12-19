@@ -21,8 +21,8 @@
    ```
 
 2. 重装系统（一加平板 2 Pro 使用
-   `onepluspad-2pro-macos` 的系统镜像，`/opt/erhai` 与 ErhaiStatus /
-   ErhaiCamera 由该镜像提供）。
+   [`onepluspad-2pro-macos`](https://github.com/yzddmr6/onepluspad-2pro-macos)
+   的系统镜像，`/opt/erhai` 与 ErhaiStatus / ErhaiCamera 由该镜像提供）。
 3. 安装 Xcode Command Line Tools 和 Homebrew，然后克隆本仓库：
 
    ```sh

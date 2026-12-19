@@ -5,8 +5,9 @@
 
 ## 适用环境
 
-- Apple Silicon macOS；一加平板 2 Pro 的原生 macOS 镜像自带 `/opt/erhai`、
-  ErhaiCamera、ErhaiStatus，不需要通过本仓库安装。
+- Apple Silicon macOS；一加平板 2 Pro 的原生 macOS 镜像（来自
+  [`onepluspad-2pro-macos`](https://github.com/yzddmr6/onepluspad-2pro-macos)）
+  自带 `/opt/erhai`、ErhaiCamera、ErhaiStatus，不需要通过本仓库安装。
 - 系统用户：`erhai`。
 - 目标系统设置：时区 `Europe/Amsterdam`，区域 `nl_NL`，首选语言
   `zh-Hant-TW` / `zh`。

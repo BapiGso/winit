@@ -81,8 +81,9 @@ CLAUDE_BROWSER=/usr/local/bin/claude-browser claude
 `/Users/Shared/claude-browser/bridge.fifo` 交给
 `com.claude.browser-bridge` LaunchAgent 打开 Chrome。
 
-旧的独立 `claude` 用户规则仍保留在脚本中，但当前 Claude 启动器不再以该用户运行。
-如需为旧的 `claude` 用户同步 GitHub CLI 登录，可运行：
+当前配置不创建也不依赖独立的 `claude` 用户，PF 只使用 `claude_proxy` 组规则。
+`claude-apply-macos.sh` 仅在旧 `claude` 用户已存在时同步其兼容文件。
+如需为旧的 `claude` 用户同步 GitHub CLI 登录，可运行（仅旧环境需要）：
 
 ```sh
 ./bin/claude-gh-sync-macos.sh
