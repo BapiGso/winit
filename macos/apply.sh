@@ -15,17 +15,77 @@
 #   - Claude Code binary itself
 #
 # Usage:
-#   ./bin/apply.sh
-#   ./bin/apply.sh --dry-run
-#   FUCK_CLAUDE_TIMEZONE=Europe/Paris ./bin/apply.sh
-#   ./bin/apply.sh --force
+#   ./macos/apply.sh
+#   ./macos/apply.sh --dry-run
+#   FUCK_CLAUDE_TIMEZONE=Europe/Paris ./macos/apply.sh
+#   ./macos/apply.sh --force
 #
-# State is saved to ~/.fuck-claude/state.json for ./bin/restore.sh
+# State is saved to ~/.fuck-claude/state.json for ./macos/restore.sh
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../lib/common.sh
-source "$ROOT/lib/common.sh"
+MACOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+FC_VERSION="1.2.0"
+FC_NAME="fuck-claude"
+FC_STATE_DIR="${FUCK_CLAUDE_STATE_DIR:-$HOME/.fuck-claude}"
+FC_STATE_FILE="${FC_STATE_DIR}/state.json"
+FC_BACKUP_DIR="${FC_STATE_DIR}/backups"
+FC_LOG_FILE="${FC_STATE_DIR}/last-run.log"
+
+FC_TARGET_TIMEZONE="${FUCK_CLAUDE_TIMEZONE:-Europe/Amsterdam}"
+FC_TARGET_LOCALE="${FUCK_CLAUDE_LOCALE:-nl_NL}"
+FC_TARGET_LANGS="${FUCK_CLAUDE_LANGS:-zh-TW,zh}"
+
+fc_die() { echo "error: $*" >&2; exit 1; }
+fc_info() { echo "→ $*"; }
+fc_ok() { echo "✓ $*"; }
+fc_warn() { echo "warning: $*" >&2; }
+
+fc_require_macos() {
+  [[ "$(uname -s)" == "Darwin" ]] || fc_die "This script requires macOS."
+}
+
+fc_require_cmds() {
+  local c
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || fc_die "missing command: $c"
+  done
+}
+
+fc_ensure_state_dir() {
+  mkdir -p "$FC_STATE_DIR" "$FC_BACKUP_DIR"
+}
+
+fc_log_init() {
+  fc_ensure_state_dir
+  {
+    echo "==== $(date -u +%Y-%m-%dT%H:%M:%SZ) $FC_NAME $FC_VERSION ===="
+    echo "argv: $*"
+  } >>"$FC_LOG_FILE"
+}
+
+fc_admin() {
+  local script="$1"
+  if [[ ! -f "$script" ]]; then
+    fc_die "admin script not found: $script"
+  fi
+  chmod +x "$script"
+  osascript -e "do shell script \"/bin/bash $(printf %q "$script")\" with administrator privileges"
+}
+
+fc_current_timezone() {
+  local out
+  out="$(readlink /etc/localtime 2>/dev/null || true)"
+  if [[ -n "$out" ]]; then
+    echo "${out#*/zoneinfo/}"
+    return
+  fi
+  echo "unknown"
+}
+
+fc_current_offset() {
+  date +%z
+}
 
 DRY_RUN=0
 FORCE=0
@@ -34,7 +94,12 @@ for arg in "$@"; do
     --dry-run) DRY_RUN=1 ;;
     --force) FORCE=1 ;;
     -h|--help)
-      sed -n '2,24p' "$0" | sed 's/^# \?//'
+      cat <<'EOF'
+Usage: macos/apply.sh [--dry-run] [--force]
+
+Reshape macOS timezone, locale and browser signals for fuck-claude.app.
+State is saved to ~/.fuck-claude/state.json; undo with macos/restore.sh.
+EOF
       exit 0
       ;;
     *) fc_die "unknown arg: $arg (try --help)" ;;
@@ -320,7 +385,7 @@ echo "  3. Expect CLEAR if timezone stays non-China"
 echo "  4. Chinese fonts (+17) on macOS often remain (system fonts)"
 echo ""
 echo "Restore later:"
-echo "  ./bin/restore.sh"
+echo "  ./macos/restore.sh"
 echo ""
 fc_warn "If timezone flips back to Asia/Shanghai, disable:"
 fc_warn "  System Settings -> Date & Time -> Set time zone automatically"

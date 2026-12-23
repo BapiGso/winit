@@ -1,16 +1,34 @@
 # winit
 
-个人系统初始化与重装仓库。当前保留两套环境：
+个人系统初始化与重装仓库，当前只保留两套环境：
 
-- **Windows**：仓库根目录原有的 PowerShell / 批处理脚本。
+- **Windows**：见 [`win/README.md`](win/README.md)，原有 PowerShell / 批处理脚本
+  统一放在 `win/`。
 - **macOS**：见 [`macos/README.md`](macos/README.md)，包含 Homebrew、dotfiles、
-  手工应用、AnySearch 和 Claude 专用代理隔离。
-- **`fuck-claude/`**：环境指纹调优脚本（时区、区域、浏览器语言与隐私信号），
-  以及本机 Claude 的 Xray/PF/hosts/启动器配置。详见
-  [`fuck-claude/README.md`](fuck-claude/README.md)。
+  手工应用、AnySearch、系统调优和 Claude 专用代理隔离；入口为
+  `macos/init.sh`，验证为 `macos/check.sh`。
 
 > `winit` 是公开仓库。真实的 Xray 节点配置、GitHub token、SSH 私钥、
 > Magpie 登录数据和 Claude/Codex 凭据都不要提交。仓库只保存模板和安装脚本。
+
+## 目录结构
+
+```text
+win/
+  init.ps1          # 一键初始化
+  test.ps1          # 默认程序关联
+  lock.bat          # 挂载 VHDX 并用 BitLocker 解锁
+  流量计费.reg
+macos/
+  init.sh           # 一键初始化
+  check.sh          # 安装后验证
+  apply.sh          # 系统调优（时区/区域/浏览器）
+  restore.sh        # 还原系统调优
+  backup-secrets.sh # 重装前备份
+  Brewfile          # Homebrew 包
+  dotfiles/         # shell / git 配置
+  claude/           # Claude 代理隔离
+```
 
 ## macOS 重装顺序
 
@@ -31,24 +49,23 @@
    ```
 
 4. 把备份中的 `xray/claude-config.json` 复制到
-   `fuck-claude/claude/claude-config.json`（该文件被 git 忽略）。
+   `macos/claude/claude-config.json`（该文件被 git 忽略）。
 5. 运行：
 
    ```sh
-   ./macos/bootstrap.sh
+   ./macos/init.sh
    ```
 
 6. 按 [`macos/README.md`](macos/README.md) 完成 `gh`、Claude、Masir、Magpie、
-   Chrome 等账号登录和验证。
+   Chrome 等账号登录，最后运行 `./macos/check.sh` 验证。
 
-## Windows（原有文件）
+## Windows
 
-以下脚本保留在根目录，避免破坏原有路径：
+脚本统一放在 `win/`，说明见 [`win/README.md`](win/README.md)：
 
 | 文件 | 用途 |
 |------|------|
-| `init.ps1` | 安装 Chrome、Steam、Scoop 包、WSL、电源/主题设置等 |
-| `test.ps1` | 设置默认浏览器、邮件、媒体和图片关联 |
-| `lock.bat` | 挂载同目录 VHDX 并用 BitLocker 解锁 |
-| `SFTA/` | 按用户修改 Windows 文件关联的脚本 |
-| `流量计费.reg` | 将网络接口设置为按流量计费 |
+| `win/init.ps1` | 安装 Chrome、Steam、Scoop 包、WSL、电源/主题设置等 |
+| `win/test.ps1` | 设置默认浏览器、邮件、媒体和图片关联 |
+| `win/lock.bat` | 挂载同目录 VHDX 并用 BitLocker 解锁 |
+| `win/流量计费.reg` | 将网络接口设置为按流量计费 |

@@ -1,14 +1,14 @@
 # Homebrew packages for the macOS reinstall.
 # No automatic Homebrew update job is configured.
 
-brew "displayplacer"
-brew "gh"
-brew "go"
-brew "python@3.13"
-brew "xray"
+brew "displayplacer"   # 调整显示器分辨率和旋转
+brew "gh"              # GitHub CLI
+brew "go"              # Go 编译器
+brew "python@3.13"     # Python 3.13
+brew "xray"            # Claude 专用代理内核
 
-cask "claude-code"
-cask "codex"
-cask "google-chrome"
-cask "magpie"
-cask "winc"
+cask "claude-code"     # Claude Code CLI
+cask "codex"           # OpenAI Codex CLI
+cask "google-chrome"   # Chrome 浏览器
+cask "magpie"          # Magpie 客户端
+cask "winc"            # 编辑器

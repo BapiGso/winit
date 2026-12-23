@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Apply the Claude Xray/PF/hosts configuration stored in claude/files.
+# Apply the Claude Xray/PF/hosts configuration stored in macos/claude/files.
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "claude-apply-macos.sh: macOS only" >&2
+  echo "macos/claude/apply.sh: macOS only" >&2
   exit 1
 fi
 
@@ -12,9 +12,9 @@ if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
   exit 1
 fi
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$ROOT/claude/files"
-CONFIG_SRC="${CLAUDE_CONFIG_FILE:-$ROOT/claude/claude-config.json}"
+CLAUDE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$CLAUDE_DIR/files"
+CONFIG_SRC="${CLAUDE_CONFIG_FILE:-$CLAUDE_DIR/claude-config.json}"
 
 require_file() {
   if [[ ! -f "$1" ]]; then
@@ -40,11 +40,7 @@ require_file "$SRC/etc/pf.anchors/claude"
 require_file "$SRC/etc/hosts.claude-block"
 require_file "$SRC/Users/erhai/.claude/settings.json"
 require_file "$SRC/usr/local/bin/claude-isolated"
-require_file "$SRC/usr/local/bin/claude-browser"
-require_file "$SRC/usr/local/bin/claude-browser-bridge"
-require_file "$SRC/usr/local/bin/claude-exec"
-require_file "$SRC/Library/LaunchAgents/com.claude.browser-bridge.plist"
-require_file "$ROOT/claude/src/claude-run-erhai.c"
+require_file "$CLAUDE_DIR/src/claude-run-erhai.c"
 
 if ! validate_json "$CONFIG_SRC"; then
   echo "invalid JSON: $CONFIG_SRC" >&2
@@ -72,21 +68,12 @@ install -m 644 -o root -g wheel \
 install -m 755 -o root -g wheel \
   "$SRC/usr/local/bin/claude-isolated" \
   /usr/local/bin/claude-isolated
-install -m 755 -o root -g wheel \
-  "$SRC/usr/local/bin/claude-browser" \
-  /usr/local/bin/claude-browser
-install -m 755 -o root -g wheel \
-  "$SRC/usr/local/bin/claude-browser-bridge" \
-  /usr/local/bin/claude-browser-bridge
-install -m 755 -o root -g wheel \
-  "$SRC/usr/local/bin/claude-exec" \
-  /usr/local/bin/claude-exec
 if [[ -d /opt/homebrew/bin && ! -d /opt/homebrew/bin/claude ]]; then
   ln -sfn /usr/local/bin/claude-isolated /opt/homebrew/bin/claude
 fi
 
 HELPER_TMP="$(mktemp /tmp/claude-run-erhai.XXXXXX)"
-/usr/bin/cc -O2 -Wall -o "$HELPER_TMP" "$ROOT/claude/src/claude-run-erhai.c"
+/usr/bin/cc -O2 -Wall -o "$HELPER_TMP" "$CLAUDE_DIR/src/claude-run-erhai.c"
 install -m 755 -o root -g wheel "$HELPER_TMP" /usr/local/bin/claude-run-erhai
 rm -f "$HELPER_TMP"
 
@@ -121,41 +108,14 @@ fi
 cat "$SRC/etc/hosts.claude-block" >> "$TMP"
 install -m 644 -o root -g wheel "$TMP" /etc/hosts
 
-if id claude >/dev/null 2>&1; then
-  install -d -m 700 -o claude -g staff /Users/claude/.claude
-  if [[ -f "$SRC/Users/claude/.zshenv" ]]; then
-    install -m 600 -o claude -g staff \
-      "$SRC/Users/claude/.zshenv" \
-      /Users/claude/.zshenv
-  fi
-  install -m 600 -o claude -g staff \
-    "$SRC/Users/erhai/.claude/settings.json" \
-    /Users/claude/.claude/settings.json
-else
-  echo "info: legacy user claude not present; skipped /Users/claude files"
-fi
-
 if id erhai >/dev/null 2>&1; then
   install -d -m 700 -o erhai -g staff /Users/erhai/.claude
   install -m 600 -o erhai -g staff \
     "$SRC/Users/erhai/.claude/settings.json" \
     /Users/erhai/.claude/settings.json
-  if [[ ! -d /Users/erhai/Library/LaunchAgents ]]; then
-    install -d -m 700 -o erhai -g staff /Users/erhai/Library/LaunchAgents
-  fi
-  install -m 644 -o erhai -g staff \
-    "$SRC/Library/LaunchAgents/com.claude.browser-bridge.plist" \
-    /Users/erhai/Library/LaunchAgents/com.claude.browser-bridge.plist
 else
   echo "erhai user not found; required for the Claude launcher" >&2
   exit 1
-fi
-
-ERHAI_UID="$(/usr/bin/id -u erhai)"
-launchctl bootout "gui/$ERHAI_UID/com.claude.browser-bridge" >/dev/null 2>&1 || true
-if ! launchctl bootstrap "gui/$ERHAI_UID" \
-  /Users/erhai/Library/LaunchAgents/com.claude.browser-bridge.plist >/dev/null 2>&1; then
-  echo "warning: could not start browser bridge now; it will start at next login" >&2
 fi
 
 launchctl bootout system/com.claude.xray >/dev/null 2>&1 || true

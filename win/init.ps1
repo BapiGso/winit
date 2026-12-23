@@ -87,7 +87,6 @@ function Install-ScoopPackages {
         'obs-studio'                      # 录屏/直播
         'office-tool-plus'                # Office 工具
         'openssh'                         # SSH 客户端
-        'pycharm'                         # Python IDE
         'motrix'            # BT 客户端
         'reaper'                          # DAW
         'ryzenadj'
@@ -98,7 +97,7 @@ function Install-ScoopPackages {
         'telegram'                        # IM
         'v2rayn-desktop'                  # V2Ray 客户端
         'vlc'                             # 媒体播放器
-        'zed'                             # 编辑器
+        'winc'                             # 编辑器
     )
     scoop install @packages
 }

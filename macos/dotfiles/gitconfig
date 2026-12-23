@@ -12,6 +12,4 @@
 	insteadOf = ssh://git@github.com/
 [safe]
 	directory = /Users/erhai/workspace/winit
-	directory = /Users/erhai/workspace/winit/fuck-claude
-	directory = /Users/erhai/workspace/fuck-claude
 	directory = /Users/erhai/workspace/onepluspad-2pro-macos

@@ -1,17 +1,71 @@
 #!/usr/bin/env bash
-# restore.sh — undo changes made by fuck-claude apply.sh
+# restore.sh — undo changes made by macos/apply.sh
 #
 # Restores from ~/.fuck-claude/state.json and browser Preferences backups.
 #
 # Usage:
-#   ./bin/restore.sh
-#   ./bin/restore.sh --dry-run
-#   ./bin/restore.sh --keep-state   # restore but keep snapshot files
+#   ./macos/restore.sh
+#   ./macos/restore.sh --dry-run
+#   ./macos/restore.sh --keep-state   # restore but keep snapshot files
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../lib/common.sh
-source "$ROOT/lib/common.sh"
+FC_VERSION="1.2.0"
+FC_NAME="fuck-claude"
+FC_STATE_DIR="${FUCK_CLAUDE_STATE_DIR:-$HOME/.fuck-claude}"
+FC_STATE_FILE="${FC_STATE_DIR}/state.json"
+FC_BACKUP_DIR="${FC_STATE_DIR}/backups"
+FC_LOG_FILE="${FC_STATE_DIR}/last-run.log"
+
+fc_die() { echo "error: $*" >&2; exit 1; }
+fc_info() { echo "→ $*"; }
+fc_ok() { echo "✓ $*"; }
+fc_warn() { echo "warning: $*" >&2; }
+
+fc_require_macos() {
+  [[ "$(uname -s)" == "Darwin" ]] || fc_die "This script requires macOS."
+}
+
+fc_require_cmds() {
+  local c
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || fc_die "missing command: $c"
+  done
+}
+
+fc_ensure_state_dir() {
+  mkdir -p "$FC_STATE_DIR" "$FC_BACKUP_DIR"
+}
+
+fc_log_init() {
+  fc_ensure_state_dir
+  {
+    echo "==== $(date -u +%Y-%m-%dT%H:%M:%SZ) $FC_NAME $FC_VERSION ===="
+    echo "argv: $*"
+  } >>"$FC_LOG_FILE"
+}
+
+fc_admin() {
+  local script="$1"
+  if [[ ! -f "$script" ]]; then
+    fc_die "admin script not found: $script"
+  fi
+  chmod +x "$script"
+  osascript -e "do shell script \"/bin/bash $(printf %q "$script")\" with administrator privileges"
+}
+
+fc_current_timezone() {
+  local out
+  out="$(readlink /etc/localtime 2>/dev/null || true)"
+  if [[ -n "$out" ]]; then
+    echo "${out#*/zoneinfo/}"
+    return
+  fi
+  echo "unknown"
+}
+
+fc_current_offset() {
+  date +%z
+}
 
 DRY_RUN=0
 KEEP_STATE=0
@@ -20,7 +74,11 @@ for arg in "$@"; do
     --dry-run) DRY_RUN=1 ;;
     --keep-state) KEEP_STATE=1 ;;
     -h|--help)
-      sed -n '2,12p' "$0" | sed 's/^# \?//'
+      cat <<'EOF'
+Usage: macos/restore.sh [--dry-run] [--keep-state]
+
+Undo changes made by macos/apply.sh using ~/.fuck-claude/state.json.
+EOF
       exit 0
       ;;
     *) fc_die "unknown arg: $arg (try --help)" ;;
@@ -31,7 +89,7 @@ fc_require_macos
 fc_require_cmds defaults python3 osascript date
 fc_log_init "restore $*"
 
-[[ -f "$FC_STATE_FILE" ]] || fc_die "no state file at $FC_STATE_FILE — nothing to restore (run apply.sh first)"
+[[ -f "$FC_STATE_FILE" ]] || fc_die "no state file at $FC_STATE_FILE — nothing to restore (run macos/apply.sh first)"
 
 echo ""
 echo "fuck-claude restore  v$FC_VERSION"
