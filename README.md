@@ -1,12 +1,9 @@
 # winit
 
-个人系统初始化与重装仓库，当前只保留两套环境：
+个人系统初始化与重装仓库，当前保留两套环境：
 
-- **Windows**：见 [`win/README.md`](win/README.md)，原有 PowerShell / 批处理脚本
-  统一放在 `win/`。
-- **macOS**：见 [`macos/README.md`](macos/README.md)，包含 Homebrew、dotfiles、
-  手工应用、AnySearch、系统调优和 Claude 专用代理隔离；入口为
-  `macos/init.sh`，验证为 `macos/check.sh`。
+- **Windows**：见 [`win/README.md`](win/README.md)，PowerShell / 批处理脚本统一放在 `win/`。
+- **macOS**：见 [`macos/README.md`](macos/README.md)，包含 Homebrew（含本地 tap）、dotfiles、AnySearch、系统调优和 Claude 专用代理隔离；入口为 `macos/init.sh`，验证为 `macos/check.sh`。
 
 > `winit` 是公开仓库。真实的 Xray 节点配置、GitHub token、SSH 私钥、
 > Magpie 登录数据和 Claude/Codex 凭据都不要提交。仓库只保存模板和安装脚本。
@@ -15,19 +12,19 @@
 
 ```text
 win/
-  init.ps1          # 一键初始化
+  init.ps1          # 一键初始化（Scoop 包列表直观写在脚本里）
   test.ps1          # 默认程序关联
   lock.bat          # 挂载 VHDX 并用 BitLocker 解锁
   流量计费.reg
 macos/
-  init.sh           # 一键初始化
+  init.sh           # 一键初始化（Homebrew 包列表直接写在顶部）
   check.sh          # 安装后验证
   apply.sh          # 系统调优（时区/区域/浏览器）
   restore.sh        # 还原系统调优
   backup-secrets.sh # 重装前备份
-  Brewfile          # Homebrew 包
-  dotfiles/         # shell / git 配置
-  claude/           # Claude 代理隔离
+  tap/Casks/        # 本地 Homebrew Cask（GiliGili / Masir / PlayCover）
+  dotfiles/         # shell / git / curl 配置
+  claude/           # Claude 代理隔离（自动适配当前用户）
 ```
 
 ## macOS 重装顺序

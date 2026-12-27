@@ -5,23 +5,23 @@
 #include <unistd.h>
 
 int main(int argc, char **argv) {
-  if (argc < 2) {
-    fprintf(stderr, "usage: %s <command> [args...]\n", argv[0]);
+  if (argc < 3) {
+    fprintf(stderr, "usage: %s <user> <command> [args...]\n", argv[0]);
     return 2;
   }
   if (geteuid() != 0) {
-    fprintf(stderr, "claude-run-erhai: must be run as root\n");
+    fprintf(stderr, "claude-run-user: must be run as root\n");
     return 1;
   }
 
   struct group *proxy_group = getgrnam("claude_proxy");
   if (proxy_group == NULL) {
-    fprintf(stderr, "claude-run-erhai: group claude_proxy not found\n");
+    fprintf(stderr, "claude-run-user: group claude_proxy not found\n");
     return 1;
   }
-  struct passwd *user = getpwnam("erhai");
+  struct passwd *user = getpwnam(argv[1]);
   if (user == NULL) {
-    fprintf(stderr, "claude-run-erhai: user erhai not found\n");
+    fprintf(stderr, "claude-run-user: user %s not found\n", argv[1]);
     return 1;
   }
 
@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  execvp(argv[1], &argv[1]);
+  execvp(argv[2], &argv[2]);
   perror("execvp");
   return 127;
 }

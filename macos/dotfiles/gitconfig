@@ -5,11 +5,11 @@
 	helper =
 	helper = !/opt/homebrew/bin/gh auth git-credential
 [user]
-	name = BapiGso
-	email = 59081856+BapiGso@users.noreply.github.com
+	name = nil
+	email = nil
 [url "https://github.com/"]
 	insteadOf = git@github.com:
 	insteadOf = ssh://git@github.com/
 [safe]
-	directory = /Users/erhai/workspace/winit
-	directory = /Users/erhai/workspace/onepluspad-2pro-macos
+	directory = __HOME__/workspace/winit
+	directory = __HOME__/workspace/onepluspad-2pro-macos

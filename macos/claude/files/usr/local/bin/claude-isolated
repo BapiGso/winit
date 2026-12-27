@@ -20,16 +20,26 @@ case "$SESSION_UID" in
     ;;
 esac
 
+TARGET_USER="${CLAUDE_USER:-$(/usr/bin/id -un)}"
+if [ "$TARGET_USER" = "root" ]; then
+  TARGET_USER="$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)"
+fi
+TARGET_HOME="$(/usr/bin/dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
+if [ -z "$TARGET_USER" ] || [ -z "$TARGET_HOME" ]; then
+  echo "claude-isolated: target user not found: ${TARGET_USER:-<empty>}" >&2
+  exit 1
+fi
+
 TERM_VALUE="${TERM:-xterm-256color}"
 BROWSER_BIN="${CLAUDE_BROWSER:-/usr/bin/open}"
 
 exec /usr/bin/sudo /bin/launchctl asuser "$SESSION_UID" \
   /usr/bin/env \
-  HOME=/Users/erhai \
-  USER=erhai \
-  LOGNAME=erhai \
+  HOME="$TARGET_HOME" \
+  USER="$TARGET_USER" \
+  LOGNAME="$TARGET_USER" \
   SHELL=/bin/zsh \
-  PATH=/Users/erhai/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  PATH="$TARGET_HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
   TERM="$TERM_VALUE" \
   HTTP_PROXY=http://127.0.0.1:7981 \
   HTTPS_PROXY=http://127.0.0.1:7981 \
@@ -38,4 +48,4 @@ exec /usr/bin/sudo /bin/launchctl asuser "$SESSION_UID" \
   BROWSER="$BROWSER_BIN" \
   DISABLE_AUTOUPDATER=1 \
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
-  /usr/local/bin/claude-run-erhai "$BIN" "$@"
+  /usr/local/bin/claude-run-user "$TARGET_USER" "$BIN" "$@"
