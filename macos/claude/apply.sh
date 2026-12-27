@@ -16,6 +16,21 @@ CLAUDE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$CLAUDE_DIR/files"
 CONFIG_SRC="${CLAUDE_CONFIG_FILE:-$CLAUDE_DIR/claude-config.json}"
 
+TARGET_USER="${CLAUDE_USER:-${SUDO_USER:-$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)}}"
+if [[ -z "$TARGET_USER" || "$TARGET_USER" == "root" ]]; then
+  echo "cannot determine target user; pass CLAUDE_USER=<username>" >&2
+  exit 1
+fi
+if ! id "$TARGET_USER" >/dev/null 2>&1; then
+  echo "target user not found: $TARGET_USER" >&2
+  exit 1
+fi
+TARGET_HOME="$(/usr/bin/dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
+if [[ -z "$TARGET_HOME" || ! -d "$TARGET_HOME" ]]; then
+  echo "home directory not found for $TARGET_USER" >&2
+  exit 1
+fi
+
 require_file() {
   if [[ ! -f "$1" ]]; then
     echo "missing: $1" >&2
@@ -38,9 +53,9 @@ require_file "$SRC/Library/LaunchDaemons/com.claude.xray.plist"
 require_file "$SRC/Library/LaunchDaemons/com.claude.pf.plist"
 require_file "$SRC/etc/pf.anchors/claude"
 require_file "$SRC/etc/hosts.claude-block"
-require_file "$SRC/Users/erhai/.claude/settings.json"
+require_file "$SRC/claude-settings.json"
 require_file "$SRC/usr/local/bin/claude-isolated"
-require_file "$CLAUDE_DIR/src/claude-run-erhai.c"
+require_file "$CLAUDE_DIR/src/claude-run-user.c"
 
 if ! validate_json "$CONFIG_SRC"; then
   echo "invalid JSON: $CONFIG_SRC" >&2
@@ -72,9 +87,9 @@ if [[ -d /opt/homebrew/bin && ! -d /opt/homebrew/bin/claude ]]; then
   ln -sfn /usr/local/bin/claude-isolated /opt/homebrew/bin/claude
 fi
 
-HELPER_TMP="$(mktemp /tmp/claude-run-erhai.XXXXXX)"
-/usr/bin/cc -O2 -Wall -o "$HELPER_TMP" "$CLAUDE_DIR/src/claude-run-erhai.c"
-install -m 755 -o root -g wheel "$HELPER_TMP" /usr/local/bin/claude-run-erhai
+HELPER_TMP="$(mktemp /tmp/claude-run-user.XXXXXX)"
+/usr/bin/cc -O2 -Wall -o "$HELPER_TMP" "$CLAUDE_DIR/src/claude-run-user.c"
+install -m 755 -o root -g wheel "$HELPER_TMP" /usr/local/bin/claude-run-user
 rm -f "$HELPER_TMP"
 
 if ! grep -q '^anchor "claude"$' /etc/pf.conf; then
@@ -108,19 +123,14 @@ fi
 cat "$SRC/etc/hosts.claude-block" >> "$TMP"
 install -m 644 -o root -g wheel "$TMP" /etc/hosts
 
-if id erhai >/dev/null 2>&1; then
-  install -d -m 700 -o erhai -g staff /Users/erhai/.claude
-  install -m 600 -o erhai -g staff \
-    "$SRC/Users/erhai/.claude/settings.json" \
-    /Users/erhai/.claude/settings.json
-else
-  echo "erhai user not found; required for the Claude launcher" >&2
-  exit 1
-fi
+install -d -m 700 -o "$TARGET_USER" -g staff "$TARGET_HOME/.claude"
+install -m 600 -o "$TARGET_USER" -g staff \
+  "$SRC/claude-settings.json" \
+  "$TARGET_HOME/.claude/settings.json"
 
 launchctl bootout system/com.claude.xray >/dev/null 2>&1 || true
 launchctl bootstrap system /Library/LaunchDaemons/com.claude.xray.plist
 launchctl bootout system/com.claude.pf >/dev/null 2>&1 || true
 launchctl bootstrap system /Library/LaunchDaemons/com.claude.pf.plist
 
-echo "Applied Claude configuration and reloaded services"
+echo "Applied Claude configuration for user $TARGET_USER and reloaded services"

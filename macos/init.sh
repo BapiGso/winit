@@ -3,21 +3,108 @@
 set -euo pipefail
 
 MACOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORCE="${FORCE:-0}"
+
+# ============================================================
+# Homebrew 包列表（一眼看完，已安装的自动跳过）
+# ============================================================
+BREW_FORMULAE=(
+  displayplacer           # 调整显示器分辨率和旋转
+  gh                      # GitHub CLI
+  go                      # Go 编译器
+  python@3.15             # Python 3.15
+  xray                    # Claude 专用代理内核
+)
+
+BREW_CASKS=(
+  claude-code             # Claude Code CLI
+  codex                   # OpenAI Codex CLI
+  google-chrome           # Chrome 浏览器
+  iina                    # 视频播放器
+  magpie                  # Magpie 客户端
+  winc                    # 编辑器
+  local/winit/giligili    # Bilibili 桌面端（本地 tap）
+  local/winit/masir       # Xray 桌面/CLI 客户端（本地 tap）
+  local/winit/playcover   # iOS 应用侧载（本地 tap）
+)
 
 usage() {
   cat <<'EOF'
 Usage: ./macos/init.sh [options]
 
 Options:
-  --skip-brew       Skip Homebrew bundle install
+  --skip-brew       Skip Homebrew formulae and casks
   --skip-dotfiles   Skip ~/.zprofile, ~/.zshrc, ~/.curlrc, ~/.gitconfig
-  --skip-apps       Skip GiliGili, Masir and AnySearch installs
+  --skip-skills     Skip Codex skills (AnySearch)
   --skip-system     Skip timezone/locale/browser apply
   --skip-claude     Skip Claude Xray/PF/hosts/launcher setup
   --force           Overwrite an existing system tweak snapshot
   -h, --help        Show this help
 EOF
+}
+
+# ============================================================
+# Homebrew（同步本地 tap + 批量安装未安装的包）
+# ============================================================
+sync_local_tap() {
+  local tap_casks
+  tap_casks="$(brew --repository)/Library/Taps/local/homebrew-winit/Casks"
+  mkdir -p "$tap_casks"
+  cp -f "$MACOS_DIR/tap/Casks/"*.rb "$tap_casks/"
+}
+
+install_brew() {
+  if ! command -v brew >/dev/null 2>&1; then
+    cat >&2 <<'EOF'
+Homebrew is not installed. Install it first:
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+Then re-run ./macos/init.sh
+EOF
+    exit 1
+  fi
+
+  sync_local_tap
+
+  local pkg short
+  local missing_formulae=()
+  local missing_casks=()
+
+  for pkg in "${BREW_FORMULAE[@]}"; do
+    if ! brew list --formula "$pkg" >/dev/null 2>&1; then
+      missing_formulae+=("$pkg")
+    fi
+  done
+
+  for pkg in "${BREW_CASKS[@]}"; do
+    short="${pkg##*/}"
+    if ! brew list --cask "$short" >/dev/null 2>&1; then
+      missing_casks+=("$pkg")
+    fi
+  done
+
+  if (( ${#missing_formulae[@]} > 0 )); then
+    echo "installing formulae: ${missing_formulae[*]}"
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --yes "${missing_formulae[@]}"
+  else
+    echo "all Homebrew formulae already installed"
+  fi
+
+  if (( ${#missing_casks[@]} > 0 )); then
+    echo "installing casks: ${missing_casks[*]}"
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask --yes "${missing_casks[@]}"
+  else
+    echo "all Homebrew casks already installed"
+  fi
+
+  for app in /Applications/GiliGili.app /Applications/Masir.app /Applications/PlayCover.app; do
+    if [[ -d "$app" ]]; then
+      xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+    fi
+  done
+
+  if [[ -x /Applications/Masir.app/Contents/Resources/bin/masir ]]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sfn /Applications/Masir.app/Contents/Resources/bin/masir "$HOME/.local/bin/masir"
+  fi
 }
 
 # ============================================================
@@ -42,7 +129,13 @@ install_dotfiles() {
       mkdir -p "$backup"
       cp -p "$dst" "$backup/.$name"
     fi
-    install -m 644 "$src" "$dst"
+
+    if [[ "$name" == "gitconfig" ]]; then
+      sed "s|__HOME__|$HOME|g" "$src" > "$dst"
+      chmod 644 "$dst"
+    else
+      install -m 644 "$src" "$dst"
+    fi
     echo "installed $dst"
   }
 
@@ -58,180 +151,19 @@ install_dotfiles() {
 }
 
 # ============================================================
-# GiliGili
-# ============================================================
-install_giligili() {
-  (
-    VERSION="${GILIGILI_VERSION:-0.1.21}"
-    VERSION="${VERSION#v}"
-
-    case "$(uname -m)" in
-      arm64) ARCH="arm64" ;;
-      x86_64) ARCH="x64" ;;
-      *)
-        echo "unsupported architecture: $(uname -m)" >&2
-        exit 1
-        ;;
-    esac
-
-    APP_NAME="GiliGili.app"
-    DEST="/Applications/$APP_NAME"
-
-    if [[ -d "$DEST" && "$FORCE" != "1" ]]; then
-      CURRENT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-        "$DEST/Contents/Info.plist" 2>/dev/null || true)"
-      if [[ "$CURRENT" == "$VERSION" ]]; then
-        echo "GiliGili $VERSION already installed"
-        exit 0
-      fi
-    fi
-
-    DMG_NAME="giligili-macos-${ARCH}.dmg"
-    URL="https://github.com/mengdehong/GiliGili/releases/download/v${VERSION}/${DMG_NAME}"
-    TMP="$(mktemp -d /private/tmp/giligili-install.XXXXXX)"
-    MOUNT="$TMP/mnt"
-    DMG="$TMP/$DMG_NAME"
-    MOUNTED=0
-
-    cleanup() {
-      if [[ $MOUNTED -eq 1 ]]; then
-        hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || true
-      fi
-      rm -rf "$TMP"
-    }
-    trap cleanup EXIT
-
-    echo "downloading GiliGili $VERSION ($ARCH)"
-    curl -fL --retry 3 --retry-delay 2 -o "$DMG" "$URL"
-    mkdir -p "$MOUNT"
-    hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null
-    MOUNTED=1
-
-    APP_SRC="$(find "$MOUNT" -maxdepth 1 -type d -name '*.app' -print -quit)"
-    if [[ -z "$APP_SRC" ]]; then
-      echo "GiliGili.app not found in DMG" >&2
-      exit 1
-    fi
-
-    if [[ -w /Applications ]]; then
-      rm -rf "$DEST"
-      ditto "$APP_SRC" "$DEST"
-      xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-    else
-      echo "installing to /Applications (admin password required)"
-      sudo rm -rf "$DEST"
-      sudo ditto "$APP_SRC" "$DEST"
-      sudo xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-    fi
-
-    echo "installed $DEST (GiliGili $VERSION)"
-  )
-}
-
-# ============================================================
-# Masir
-# ============================================================
-install_masir() {
-  (
-    VERSION="${MASIR_VERSION:-0.1.14}"
-    VERSION="${VERSION#v}"
-
-    case "$(uname -m)" in
-      arm64) ARCH="arm64" ;;
-      x86_64) ARCH="amd64" ;;
-      *)
-        echo "unsupported architecture: $(uname -m)" >&2
-        exit 1
-        ;;
-    esac
-
-    APP_NAME="Masir.app"
-    DEST="/Applications/$APP_NAME"
-
-    if [[ -d "$DEST" && "$FORCE" != "1" ]]; then
-      CURRENT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-        "$DEST/Contents/Info.plist" 2>/dev/null || true)"
-      if [[ "$CURRENT" == "$VERSION" ]]; then
-        echo "Masir $VERSION already installed"
-        exit 0
-      fi
-    fi
-
-    DMG_NAME="masir-desktop-darwin-${VERSION}-${ARCH}.dmg"
-    BASE_URL="https://github.com/Gozargah/Masir/releases/download/v${VERSION}"
-    TMP="$(mktemp -d /private/tmp/masir-install.XXXXXX)"
-    MOUNT="$TMP/mnt"
-    DMG="$TMP/$DMG_NAME"
-    CHECKSUMS="$TMP/checksums-desktop.txt"
-    MOUNTED=0
-
-    cleanup() {
-      if [[ $MOUNTED -eq 1 ]]; then
-        hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || true
-      fi
-      rm -rf "$TMP"
-    }
-    trap cleanup EXIT
-
-    echo "downloading Masir $VERSION ($ARCH)"
-    curl -fL --retry 3 --retry-delay 2 -o "$CHECKSUMS" "$BASE_URL/checksums-desktop.txt"
-    curl -fL --retry 3 --retry-delay 2 -o "$DMG" "$BASE_URL/$DMG_NAME"
-
-    EXPECTED="$(awk -v f="$DMG_NAME" '
-      {
-        name = $2
-        sub(/^\*/, "", name)
-        if (name == f) { print $1; exit }
-        if ($1 == f) { print $2; exit }
-      }
-    ' "$CHECKSUMS")"
-    ACTUAL="$(shasum -a 256 "$DMG" | awk '{print $1}')"
-
-    if [[ -z "$EXPECTED" || "$ACTUAL" != "$EXPECTED" ]]; then
-      echo "checksum verification failed for $DMG_NAME" >&2
-      exit 1
-    fi
-
-    mkdir -p "$MOUNT"
-    hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null
-    MOUNTED=1
-
-    APP_SRC="$(find "$MOUNT" -maxdepth 1 -type d -name '*.app' -print -quit)"
-    if [[ -z "$APP_SRC" ]]; then
-      echo "Masir.app not found in DMG" >&2
-      exit 1
-    fi
-
-    if [[ -w /Applications ]]; then
-      rm -rf "$DEST"
-      ditto "$APP_SRC" "$DEST"
-      xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-    else
-      echo "installing to /Applications (admin password required)"
-      sudo rm -rf "$DEST"
-      sudo ditto "$APP_SRC" "$DEST"
-      sudo xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-    fi
-
-    mkdir -p "$HOME/.local/bin"
-    ln -sfn "$DEST/Contents/Resources/bin/masir" "$HOME/.local/bin/masir"
-
-    cat <<EOF
-installed $DEST (Masir $VERSION)
-Open Masir once, import/login your subscription, and allow its privileged helper.
-The app creates /Library/LaunchDaemons/com.masir.masird.plist.
-EOF
-  )
-}
-
-# ============================================================
-# AnySearch
+# AnySearch Codex Skill
 # ============================================================
 install_anysearch() {
   (
     VERSION="${ANYSEARCH_VERSION:-4.0.0}"
     VERSION="${VERSION#v}"
     SKILL_DIR="$HOME/.codex/skills/anysearch"
+
+    if [[ -f "$SKILL_DIR/runtime.conf" && "${FORCE:-0}" != "1" ]]; then
+      echo "AnySearch skill already installed, skipping"
+      exit 0
+    fi
+
     TMP="$(mktemp -d /tmp/anysearch-install.XXXXXX)"
     trap 'rm -rf "$TMP"' EXIT
 
@@ -297,97 +229,88 @@ EOF
 # ============================================================
 # 主流程
 # ============================================================
-SKIP_BREW=0
-SKIP_DOTFILES=0
-SKIP_APPS=0
-SKIP_SYSTEM=0
-SKIP_CLAUDE=0
-FORCE_SYSTEM=0
+main() {
+  local SKIP_BREW=0
+  local SKIP_DOTFILES=0
+  local SKIP_SKILLS=0
+  local SKIP_SYSTEM=0
+  local SKIP_CLAUDE=0
+  local FORCE_SYSTEM=0
 
-for arg in "$@"; do
-  case "$arg" in
-    --skip-brew) SKIP_BREW=1 ;;
-    --skip-dotfiles) SKIP_DOTFILES=1 ;;
-    --skip-apps) SKIP_APPS=1 ;;
-    --skip-system) SKIP_SYSTEM=1 ;;
-    --skip-claude) SKIP_CLAUDE=1 ;;
-    --force) FORCE_SYSTEM=1 ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "unknown argument: $arg" >&2
-      exit 2
-      ;;
-  esac
-done
+  for arg in "$@"; do
+    case "$arg" in
+      --skip-brew) SKIP_BREW=1 ;;
+      --skip-dotfiles) SKIP_DOTFILES=1 ;;
+      --skip-skills|--skip-apps) SKIP_SKILLS=1 ;;
+      --skip-system) SKIP_SYSTEM=1 ;;
+      --skip-claude) SKIP_CLAUDE=1 ;;
+      --force) FORCE_SYSTEM=1 ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        echo "unknown argument: $arg" >&2
+        exit 2
+        ;;
+    esac
+  done
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "macos/init.sh: macOS only" >&2
-  exit 1
-fi
-
-if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
-  echo "Run as your normal user, not with sudo; individual steps request sudo when needed." >&2
-  exit 1
-fi
-
-if ! command -v brew >/dev/null 2>&1 && [[ -x /opt/homebrew/bin/brew ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
-fi
-
-if [[ $SKIP_BREW -eq 0 ]]; then
-  if ! command -v brew >/dev/null 2>&1; then
-    cat >&2 <<'EOF'
-Homebrew is not installed. Install it first:
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-Then re-run ./macos/init.sh
-EOF
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    echo "macos/init.sh: macOS only" >&2
     exit 1
   fi
-  echo "==> installing Homebrew packages"
-  brew bundle --file "$MACOS_DIR/Brewfile"
-fi
 
-if [[ $SKIP_DOTFILES -eq 0 ]]; then
-  echo "==> installing shell and git dotfiles"
-  install_dotfiles
-fi
-
-if [[ $SKIP_APPS -eq 0 ]]; then
-  echo "==> installing manual apps and Codex skills"
-  install_giligili
-  install_masir
-  install_anysearch
-fi
-
-if [[ $SKIP_SYSTEM -eq 0 ]]; then
-  echo "==> applying timezone, locale, browser and curl policy"
-  if [[ -f "$HOME/.fuck-claude/state.json" && $FORCE_SYSTEM -eq 0 ]]; then
-    echo "existing system snapshot found; skipping apply (restore first or pass --force)"
-  elif [[ $FORCE_SYSTEM -eq 1 ]]; then
-    "$MACOS_DIR/apply.sh" --force
-  else
-    "$MACOS_DIR/apply.sh"
+  if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
+    echo "Run as your normal user, not with sudo; individual steps request sudo when needed." >&2
+    exit 1
   fi
-fi
 
-if [[ $SKIP_CLAUDE -eq 0 ]]; then
-  CONFIG_FILE="${CLAUDE_CONFIG_FILE:-$MACOS_DIR/claude/claude-config.json}"
-  if [[ -f "$CONFIG_FILE" ]]; then
-    echo "==> applying Claude proxy and permission isolation"
-    sudo "$MACOS_DIR/claude/apply.sh"
-  else
-    cat >&2 <<EOF
+  if ! command -v brew >/dev/null 2>&1 && [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  fi
+
+  if [[ $SKIP_BREW -eq 0 ]]; then
+    echo "==> installing Homebrew packages"
+    install_brew
+  fi
+
+  if [[ $SKIP_DOTFILES -eq 0 ]]; then
+    echo "==> installing shell and git dotfiles"
+    install_dotfiles
+  fi
+
+  if [[ $SKIP_SKILLS -eq 0 ]]; then
+    echo "==> installing Codex skills"
+    install_anysearch
+  fi
+
+  if [[ $SKIP_SYSTEM -eq 0 ]]; then
+    echo "==> applying timezone, locale, browser and curl policy"
+    if [[ -f "$HOME/.fuck-claude/state.json" && $FORCE_SYSTEM -eq 0 ]]; then
+      echo "existing system snapshot found; skipping apply (restore first or pass --force)"
+    elif [[ $FORCE_SYSTEM -eq 1 ]]; then
+      "$MACOS_DIR/apply.sh" --force
+    else
+      "$MACOS_DIR/apply.sh"
+    fi
+  fi
+
+  if [[ $SKIP_CLAUDE -eq 0 ]]; then
+    local CONFIG_FILE="${CLAUDE_CONFIG_FILE:-$MACOS_DIR/claude/claude-config.json}"
+    if [[ -f "$CONFIG_FILE" ]]; then
+      echo "==> applying Claude proxy and permission isolation"
+      sudo "$MACOS_DIR/claude/apply.sh"
+    else
+      cat >&2 <<EOF
 Skipping Claude proxy: missing $CONFIG_FILE
 Copy claude-config.example.json to that path, fill in the Xray credentials, then run:
   sudo $MACOS_DIR/claude/apply.sh
 EOF
+    fi
   fi
-fi
 
-cat <<'EOF'
+  cat <<'EOF'
 
 Init finished. Manual steps:
   1. gh auth login && gh auth setup-git
@@ -398,3 +321,8 @@ Init finished. Manual steps:
   6. Log out/in if macOS UI language has not refreshed
   7. Run ./macos/check.sh to verify the installed environment
 EOF
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

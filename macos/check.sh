@@ -10,7 +10,11 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="/opt/homebrew/opt/python@3.15/libexec/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+
+# Load BREW_FORMULAE and BREW_CASKS from init.sh
+# shellcheck source=init.sh
+source "$MACOS_DIR/init.sh"
 
 FAILED=0
 
@@ -33,30 +37,24 @@ LOCALE_TARGET="${FUCK_CLAUDE_LOCALE:-nl_NL}"
 
 section "Homebrew packages"
 if command -v brew >/dev/null 2>&1; then
-  if brew bundle check --file "$MACOS_DIR/Brewfile" >/dev/null 2>&1; then
-    ok "Brewfile packages installed"
-  else
-    bad "Brewfile packages incomplete (run: brew bundle --file $MACOS_DIR/Brewfile)"
-  fi
-
-  while read -r kind name; do
-    [[ -n "$kind" ]] || continue
-    if [[ "$kind" == "cask" ]]; then
-      version="$(brew list --cask --versions "$name" 2>/dev/null | awk '{print $2}')"
-    else
-      version="$(brew list --versions "$name" 2>/dev/null | awk '{print $2}')"
-    fi
+  for pkg in "${BREW_FORMULAE[@]}"; do
+    version="$(brew list --formula --versions "$pkg" 2>/dev/null | awk '{print $2}')"
     if [[ -n "$version" ]]; then
-      ok "$kind $name $version"
+      ok "brew $pkg $version"
     else
-      bad "$kind $name (not installed)"
+      bad "brew $pkg (not installed)"
     fi
-  done < <(awk '/^(brew|cask)[[:space:]]/ {
-    kind = $1
-    name = $2
-    gsub(/"/, "", name)
-    print kind, name
-  }' "$MACOS_DIR/Brewfile")
+  done
+
+  for pkg in "${BREW_CASKS[@]}"; do
+    short="${pkg##*/}"
+    version="$(brew list --cask --versions "$short" 2>/dev/null | awk '{print $2}')"
+    if [[ -n "$version" ]]; then
+      ok "cask $short $version"
+    else
+      bad "cask $short (not installed)"
+    fi
+  done
 else
   bad "brew not found"
 fi
@@ -66,19 +64,19 @@ for file in .zprofile .zshrc .curlrc .gitconfig; do
   check_file "$HOME/$file" "~/$file"
 done
 
-section "System locale and timezone"
+section "System locale and timezone (optional if --skip-system)"
 CURRENT_TZ="$(readlink /etc/localtime 2>/dev/null || true)"
 case "$CURRENT_TZ" in
   */zoneinfo/"$TZ_TARGET") ok "timezone: $TZ_TARGET" ;;
-  "") bad "timezone: cannot read /etc/localtime" ;;
-  *) bad "timezone: $CURRENT_TZ (expected $TZ_TARGET)" ;;
+  "") printf '· timezone: cannot read /etc/localtime\n' ;;
+  *) printf '· timezone: %s (apply.sh target: %s)\n' "$CURRENT_TZ" "$TZ_TARGET" ;;
 esac
 
 CURRENT_LOCALE="$(defaults read -g AppleLocale 2>/dev/null || true)"
 if [[ "$CURRENT_LOCALE" == "$LOCALE_TARGET" ]]; then
   ok "AppleLocale: $LOCALE_TARGET"
 else
-  bad "AppleLocale: ${CURRENT_LOCALE:-<unset>} (expected $LOCALE_TARGET)"
+  printf '· AppleLocale: %s (apply.sh target: %s)\n' "${CURRENT_LOCALE:-<unset>}" "$LOCALE_TARGET"
 fi
 
 CURRENT_LANGS="$(defaults read -g AppleLanguages 2>/dev/null |
@@ -88,12 +86,12 @@ case "$CURRENT_LANGS" in
     ok "AppleLanguages: $CURRENT_LANGS"
     ;;
   *)
-    bad "AppleLanguages: ${CURRENT_LANGS:-<unset>} (expected zh-Hant-TW first)"
+    printf '· AppleLanguages: %s (apply.sh target: zh-Hant-TW)\n' "${CURRENT_LANGS:-<unset>}"
     ;;
 esac
 
-section "Manual apps and tools"
-for app in /Applications/GiliGili.app /Applications/Masir.app; do
+section "Apps, skills and CLI tools"
+for app in /Applications/GiliGili.app /Applications/Masir.app /Applications/PlayCover.app /Applications/IINA.app; do
   if [[ -d "$app" ]]; then
     version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
       "$app/Contents/Info.plist" 2>/dev/null || true)"
@@ -110,7 +108,7 @@ else
 fi
 check_file "$HOME/.local/bin/masir" "~/.local/bin/masir"
 
-for tool in claude codex gh xray; do
+for tool in claude codex gh go python3 xray iina masir; do
   if command -v "$tool" >/dev/null 2>&1; then
     ok "$tool: $(command -v "$tool")"
   else
@@ -123,6 +121,7 @@ check_file "$MACOS_DIR/claude/claude-config.json" \
   "macos/claude/claude-config.json"
 check_file "$MACOS_DIR/claude/files/usr/local/bin/claude-isolated" \
   "macos/claude/files/usr/local/bin/claude-isolated"
+check_file "$HOME/.claude/settings.json" "~/.claude/settings.json"
 
 for path in \
   /usr/local/etc/xray/claude-config.json \
@@ -130,7 +129,7 @@ for path in \
   /Library/LaunchDaemons/com.claude.pf.plist \
   /etc/pf.anchors/claude \
   /usr/local/bin/claude-isolated \
-  /usr/local/bin/claude-run-erhai; do
+  /usr/local/bin/claude-run-user; do
   check_file "$path"
 done
 
